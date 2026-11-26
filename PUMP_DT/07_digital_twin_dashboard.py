@@ -138,7 +138,7 @@ with col_charts:
     st.plotly_chart(fig_pres, use_container_width=True)
 
 with col_cad_maint:
-    st.subheader("🖼️ 3D SolidWorks Digital Twin State")
+    st.subheader(" 3D Digital Twin State")
     
     if current_row['Is_Anomaly'] == 1 or hi_status == 'CRITICAL':
         img_upper = os.path.join(BASE_DIR, 'pump_critical.PNG')
@@ -155,7 +155,7 @@ with col_cad_maint:
         if os.path.exists(img_path):
             st.image(img_path, caption="✅ 3D Twin: Normal Operational Baseline", use_container_width=True)
         else:
-            st.success("✅ SYSTEM HEALTHY")
+            st.success(" SYSTEM HEALTHY")
 
     st.subheader("🛠️ Maintenance Decision Support")
     if current_row['Is_Anomaly'] == 1 or hi_status == 'CRITICAL':
@@ -171,7 +171,7 @@ with col_cad_maint:
     else:
         st.markdown("""
             <div class="status-card-healthy">
-                <h4>✅ SYSTEM HEALTHY</h4>
+                <h4> SYSTEM HEALTHY</h4>
                 <b>Status:</b> All mechanical parameters operating safely within baseline limits.
             </div>
         """, unsafe_allow_html=True)
@@ -179,7 +179,7 @@ with col_cad_maint:
 st.divider()
 
 # 3. BOTTOM TELEMETRY CHART
-st.subheader("📊 Multi-Sensor Telemetry & Health Trend Over Time")
+st.subheader(" Multi-Sensor Telemetry & Health Trend Over Time")
 
 fig_hi = go.Figure()
 
