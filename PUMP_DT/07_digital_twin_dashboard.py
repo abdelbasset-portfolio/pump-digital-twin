@@ -184,7 +184,7 @@ st.subheader("📊 Asset Health Index (PHI) Engine Trend Over Time")
 
 fig_hi = go.Figure()
 
-# رسم خط متصل واحد لنسبة الصحة
+
 fig_hi.add_trace(go.Scatter(
     x=filtered_df['Timestamp'],
     y=filtered_df['Health_Index'],
@@ -193,7 +193,7 @@ fig_hi.add_trace(go.Scatter(
     line=dict(color='#2A9D8F', width=2)
 ))
 
-# إضافة خط الزمان الحالي اللحظي
+
 fig_hi.add_vline(x=current_row['Timestamp'], line_width=2, line_dash="dash", line_color="#FFD166")
 
 fig_hi.update_layout(
