@@ -137,17 +137,18 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# 3. Load Prepared Dataset
+# 3. Load Prepared Dataset (Preserving Original Recorded Timestamps)
 @st.cache_data
 def load_data():
     csv_path = os.path.join(BASE_DIR, 'pump_A_ml_anomalies.csv')
     df = pd.read_csv(csv_path)
     df['Timestamp'] = pd.to_datetime(df['Timestamp'], utc=True).dt.tz_localize(None)
+    df = df.sort_values('Timestamp').reset_index(drop=True)
     return df
 
 df = load_data()
 
-# Sensor Metadata Dictionary for Tooltips & Glossary
+# Sensor Metadata Dictionary
 PUMP_SENSOR_INFO = {
     'A_Pres.PV': {
         'name': 'Discharge Pressure (A_Pres.PV)',
@@ -171,7 +172,7 @@ PUMP_SENSOR_INFO = {
     }
 }
 
-# 4. Sidebar Controls
+# 4. Sidebar Controls & Reliable Play/Stop State Machine
 with st.sidebar:
     st.markdown("### SYSTEM PARAMETERS")
     st.markdown("---")
@@ -180,7 +181,7 @@ with st.sidebar:
         "Operational State Filter",
         options=df['Operational_State'].unique(),
         default=df['Operational_State'].unique(),
-        help="Filter telemetry logs by machine operating regime (e.g., Running, Startup, Idle)."
+        help="Filter recorded sensor logs by machine operating regime."
     )
 
     filtered_df = df[df['Operational_State'].isin(selected_state)].reset_index(drop=True)
@@ -190,37 +191,61 @@ with st.sidebar:
 
     max_idx = len(filtered_df) - 1
 
-    if 'pump_idx' not in st.session_state or st.session_state.pump_idx > max_idx:
+    # Initialize session state cleanly
+    if 'pump_idx' not in st.session_state:
+        st.session_state.pump_idx = max_idx
+    if 'pump_playing' not in st.session_state:
+        st.session_state.pump_playing = False
+    if st.session_state.pump_idx > max_idx:
         st.session_state.pump_idx = max_idx
         st.session_state.pump_playing = False
 
-    st.markdown("### TIMELINE SIMULATION")
+    st.markdown("### HISTORICAL TIMELINE PLAYBACK")
 
     b1, b2, b3 = st.columns(3)
-    if b1.button("-10 Pts", help="Step backward 10 telemetry samples to inspect earlier pump behavior."):
+    
+    # Rewind Button
+    if b1.button("-10 Pts", help="Step backward 10 recorded timestamps."):
+        st.session_state.pump_playing = False
         st.session_state.pump_idx = max(0, st.session_state.pump_idx - 10)
-        st.session_state.pump_playing = False
-    if b2.button("Play" if not st.session_state.pump_playing else "Pause", help="Start or pause live telemetry playback across the pump operational timeline."):
+        st.rerun()
+
+    # Play / Stop Toggle Button (Immediate Rerun to guarantee instant stop)
+    btn_label = "Stop" if st.session_state.pump_playing else "Play"
+    if b2.button(btn_label, help="Start or immediately stop sequential playback of recorded pump timestamps."):
         st.session_state.pump_playing = not st.session_state.pump_playing
-    if b3.button("+10 Pts", help="Step forward 10 telemetry samples along the timeline."):
-        st.session_state.pump_idx = min(max_idx, st.session_state.pump_idx + 10)
+        # If user hits Play while already at the very end, restart from beginning (index 0)
+        if st.session_state.pump_playing and st.session_state.pump_idx >= max_idx:
+            st.session_state.pump_idx = 0
+        st.rerun()
+
+    # Fast-Forward Button
+    if b3.button("+10 Pts", help="Step forward 10 recorded timestamps."):
         st.session_state.pump_playing = False
+        st.session_state.pump_idx = min(max_idx, st.session_state.pump_idx + 10)
+        st.rerun()
+
+    # Synced Slider
+    def on_slider_change():
+        st.session_state.pump_playing = False
+        st.session_state.pump_idx = st.session_state.pump_slider_widget
 
     sample_index = st.slider(
-        "Telemetry Sample Index",
+        "Recorded Sample Index",
         min_value=0,
         max_value=max_idx,
         value=st.session_state.pump_idx,
         step=1,
-        help="Drag to scrub through recorded sensor timestamps and inspect historical anomalies."
+        key="pump_slider_widget",
+        on_change=on_slider_change,
+        help="Scrub through actual historical sensor timestamps recorded in the pump dataset."
     )
-    st.session_state.pump_idx = sample_index
 
     sim_speed = st.select_slider(
-        "Simulation Step Interval (sec)",
+        "Playback Interval (sec)",
         options=[0.5, 1.0, 1.5, 2.0],
         value=1.0,
-        help="Controls how many seconds the system waits before advancing to the next sample in Live Play mode."
+        help="Delay in seconds between each recorded timestamp during playback."
     )
 
     st.markdown("---")
@@ -232,9 +257,9 @@ with st.sidebar:
     st.markdown("---")
     st.caption("ASSET: CENTRIFUGAL PUMP-A | TWIN: 3D CAD + ML ANOMALY ENGINE")
 
-current_row = filtered_df.iloc[sample_index]
+current_row = filtered_df.iloc[st.session_state.pump_idx]
 current_time_str = current_row['Timestamp'].strftime("%Y-%m-%d %H:%M:%S")
-mode_label = "MODE: LIVE STREAM" if st.session_state.pump_playing else "MODE: MANUAL INSPECTION"
+mode_label = "PLAYBACK: ACTIVE STREAM" if st.session_state.pump_playing else "PLAYBACK: PAUSED / INSPECT"
 
 # 5. Header Banner with Instant Hover Tooltips
 st.markdown(f"""
@@ -249,17 +274,17 @@ st.markdown(f"""
     </div>
     <div class="tooltip-wrapper">
         <div class="telemetry-badge">
-            {mode_label}<br>TELEMETRY LOG: {current_time_str}
+            {mode_label}<br>RECORDED LOG: {current_time_str}
         </div>
         <div class="tooltip-box" style="left: auto; right: 0;">
-            <b>Telemetry Timestamp:</b><br>
-            Displays the exact sensor acquisition timestamp and current simulation playback mode. Use the sidebar controls to replay historical events.
+            <b>Recorded Sensor Timestamp:</b><br>
+            Displays the actual historical date and time recorded by the pump SCADA/PLC sensors for sample #{st.session_state.pump_idx}.
         </div>
     </div>
 </div>
 """, unsafe_allow_html=True)
 
-# 6. Top KPI Metrics Row with Native Hover Tooltips
+# 6. Top KPI Metrics Row
 hi_value = current_row['Health_Index']
 hi_status = str(current_row['Health_Status']).upper()
 is_anomaly = int(current_row['Is_Anomaly']) == 1
@@ -299,7 +324,7 @@ kpi5.metric(
 
 st.markdown("<br>", unsafe_allow_html=True)
 
-# 7. Main Dashboard Grid: Telemetry Charts on Left, 3D Twin & Decision Support on Right
+# 7. Main Dashboard Grid
 col_charts, col_cad_maint = st.columns([2.1, 1])
 
 with col_charts:
@@ -308,7 +333,7 @@ with col_charts:
         <span class="tooltip-trigger">MULTI-SENSOR TELEMETRY & ANOMALY DETECTION <span class="tooltip-info-tag">?</span></span>
         <div class="tooltip-box" style="width: 400px;">
             <b>How to Read These Trends:</b><br>
-            • <b>Top Panel:</b> Discharge pressure over time with red markers indicating ML-detected anomalies.<br>
+            • <b>Top Panel:</b> Discharge pressure over actual recorded timestamps with red markers indicating ML-detected anomalies.<br>
             • <b>Bottom Panel:</b> Pump Health Index (%) vs. scaled vibration intensity.<br>
             • <b>Yellow Dashed Line:</b> Indicates the currently selected timestamp.
         </div>
@@ -322,14 +347,13 @@ with col_charts:
         subplot_titles=("Discharge Pressure (bar) & ML Anomaly Events", "Pump Health Index (%) vs. Vibration Trend")
     )
 
-    # Top Subplot: Pressure + Anomalies
     fig_combined.add_trace(
         go.Scatter(
             x=filtered_df['Timestamp'],
             y=filtered_df['A_Pres.PV'],
             mode='lines',
             name='Discharge Pressure (bar)',
-            hovertemplate="<b>Pressure:</b> %{y:.2f} bar<br>Time: %{x}<extra></extra>",
+            hovertemplate="<b>Pressure:</b> %{y:.2f} bar<br>Timestamp: %{x}<extra></extra>",
             line=dict(color='#0284c7', width=1.8),
             fill='tozeroy',
             fillcolor='rgba(2, 132, 199, 0.07)'
@@ -344,20 +368,19 @@ with col_charts:
             y=anomalies['A_Pres.PV'],
             mode='markers',
             name='ML Anomaly Event',
-            hovertemplate="<b>ANOMALY DETECTED</b><br>Pressure: %{y:.2f} bar<br>Time: %{x}<extra></extra>",
+            hovertemplate="<b>ANOMALY DETECTED</b><br>Pressure: %{y:.2f} bar<br>Timestamp: %{x}<extra></extra>",
             marker=dict(color='#ef4444', size=8, symbol='x')
         ),
         row=1, col=1
     )
 
-    # Bottom Subplot: Health Index + Vibration
     fig_combined.add_trace(
         go.Scatter(
             x=filtered_df['Timestamp'],
             y=filtered_df['Health_Index'],
             mode='lines',
             name='Health Index (%)',
-            hovertemplate="<b>Health Index:</b> %{y:.1f}%<br>Time: %{x}<extra></extra>",
+            hovertemplate="<b>Health Index:</b> %{y:.1f}%<br>Timestamp: %{x}<extra></extra>",
             line=dict(color='#10b981', width=2)
         ),
         row=2, col=1
@@ -369,18 +392,17 @@ with col_charts:
             y=filtered_df['A_ACR_Pmp.SV'] * 10,
             mode='lines',
             name='Vibration Scaled (x10)',
-            hovertemplate="<b>Vibration (x10):</b> %{y:.2f}<br>Time: %{x}<extra></extra>",
+            hovertemplate="<b>Vibration (x10):</b> %{y:.2f}<br>Timestamp: %{x}<extra></extra>",
             line=dict(color='#f59e0b', width=1.5, dash='dot')
         ),
         row=2, col=1
     )
 
-    # Active Cursor Line on Both Subplots
     fig_combined.add_vline(x=current_row['Timestamp'], line_width=1.5, line_dash="dash", line_color="#fbbf24")
 
     fig_combined.update_yaxes(title_text="Pressure (bar)", gridcolor="#1f2937", row=1, col=1)
     fig_combined.update_yaxes(title_text="PHI (%) / Vib", gridcolor="#1f2937", row=2, col=1)
-    fig_combined.update_xaxes(title_text="Operational Timeline", gridcolor="#1f2937", row=2, col=1)
+    fig_combined.update_xaxes(title_text="Recorded Sensor Timeline", gridcolor="#1f2937", row=2, col=1)
 
     fig_combined.update_layout(
         height=540,
@@ -466,12 +488,14 @@ with col_cad_maint:
         </div>
         """, unsafe_allow_html=True)
 
-# 8. Controlled Simulation Loop
+# 8. Controlled Playback Loop (Stops immediately when Stop button is clicked)
 if st.session_state.pump_playing:
     if st.session_state.pump_idx < max_idx:
         time.sleep(sim_speed)
-        st.session_state.pump_idx += 1
-        st.rerun()
+        # Re-check flag right after sleep before advancing
+        if st.session_state.pump_playing:
+            st.session_state.pump_idx += 1
+            st.rerun()
     else:
         st.session_state.pump_playing = False
         st.rerun()
