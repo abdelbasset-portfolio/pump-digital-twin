@@ -1,10 +1,12 @@
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-import plotly.express as px
 import os
 
-# Page Configuration for Full-Width Professional Layout
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Page Configuration
 st.set_page_config(
     page_title="Centrifugal Pump Digital Twin",
     page_icon="⚙️",
@@ -44,14 +46,13 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-
-# Load Prepared Dataset
+# Load Prepared Dataset using BASE_DIR
 @st.cache_data
 def load_data():
-    df = pd.read_csv('pump_A_ml_anomalies.csv')
+    csv_path = os.path.join(BASE_DIR, 'pump_A_ml_anomalies.csv')
+    df = pd.read_csv(csv_path)
     df['Timestamp'] = pd.to_datetime(df['Timestamp'], utc=True).dt.tz_localize(None)
     return df
-
 
 df = load_data()
 
@@ -74,8 +75,8 @@ st.sidebar.subheader("⏱️ Live Timeline Playback")
 sample_index = st.sidebar.slider(
     "Select Timestamp / Data Point:",
     min_value=0,
-    max_value=len(filtered_df) - 1,
-    value=len(filtered_df) - 1
+    max_value=len(filtered_df)-1,
+    value=len(filtered_df)-1
 )
 current_row = filtered_df.iloc[sample_index]
 
@@ -100,36 +101,32 @@ kpi5.metric("ML Anomaly Engine", "🚨 ANOMALY" if current_row['Is_Anomaly'] == 
 
 st.write("")
 
-# 2. MAIN DASHBOARD CONTENT (EXPANDED CHARTS + CAD)
+# 2. MAIN DASHBOARD CONTENT
 col_charts, col_cad_maint = st.columns([2.2, 1])
 
 with col_charts:
     st.subheader("📈 Real-Time Pressure Telemetry & Machine Learning Anomalies")
-
+    
     fig_pres = go.Figure()
-
-    # Pressure Line Chart
     fig_pres.add_trace(go.Scatter(
-        x=filtered_df['Timestamp'],
+        x=filtered_df['Timestamp'], 
         y=filtered_df['A_Pres.PV'],
-        mode='lines',
-        name='Discharge Pressure (bar)',
+        mode='lines', 
+        name='Discharge Pressure (bar)', 
         line=dict(color='#00B4D8', width=1.5)
     ))
-
-    # Anomaly Overlay Points
+    
     anomalies = filtered_df[filtered_df['Is_Anomaly'] == 1]
     fig_pres.add_trace(go.Scatter(
-        x=anomalies['Timestamp'],
+        x=anomalies['Timestamp'], 
         y=anomalies['A_Pres.PV'],
-        mode='markers',
-        name='ML Anomaly Event',
+        mode='markers', 
+        name='ML Anomaly Event', 
         marker=dict(color='#EF233C', size=7, symbol='x')
     ))
-
-    # Selected Time Marker
+    
     fig_pres.add_vline(x=current_row['Timestamp'], line_width=1.5, line_dash="dash", line_color="#FFD166")
-
+    
     fig_pres.update_layout(
         template="plotly_dark",
         height=400,
@@ -142,16 +139,19 @@ with col_charts:
 
 with col_cad_maint:
     st.subheader("🖼️ 3D SolidWorks Digital Twin State")
-
-    # High Precision Render Display
+    
     if current_row['Is_Anomaly'] == 1 or hi_status == 'CRITICAL':
-        img_path = 'pump_critical.png' if os.path.exists('pump_critical.png') else 'pump_critical.PNG'
+        img_upper = os.path.join(BASE_DIR, 'pump_critical.PNG')
+        img_lower = os.path.join(BASE_DIR, 'pump_critical.png')
+        img_path = img_upper if os.path.exists(img_upper) else img_lower
         if os.path.exists(img_path):
             st.image(img_path, caption="🚨 3D Twin: Critical Thermal / Vibration Stress", use_container_width=True)
         else:
             st.error("🚨 CRITICAL STATE DETECTED")
     else:
-        img_path = 'pump_healthy.png' if os.path.exists('pump_healthy.png') else 'pump_healthy.PNG'
+        img_upper = os.path.join(BASE_DIR, 'pump_healthy.PNG')
+        img_lower = os.path.join(BASE_DIR, 'pump_healthy.png')
+        img_path = img_upper if os.path.exists(img_upper) else img_lower
         if os.path.exists(img_path):
             st.image(img_path, caption="✅ 3D Twin: Normal Operational Baseline", use_container_width=True)
         else:
@@ -178,12 +178,10 @@ with col_cad_maint:
 
 st.divider()
 
-# 3. BOTTOM FULL-WIDTH CHART FOR HEALTH INDEX TIMELINE
-# Bottom Health Index Timeline Chart (Continuous Line)
-st.subheader("📊 Asset Health Index (PHI) Engine Trend Over Time")
+# 3. BOTTOM TELEMETRY CHART
+st.subheader("📊 Multi-Sensor Telemetry & Health Trend Over Time")
 
 fig_hi = go.Figure()
-
 
 fig_hi.add_trace(go.Scatter(
     x=filtered_df['Timestamp'],
@@ -193,17 +191,22 @@ fig_hi.add_trace(go.Scatter(
     line=dict(color='#2A9D8F', width=2)
 ))
 
+fig_hi.add_trace(go.Scatter(
+    x=filtered_df['Timestamp'],
+    y=filtered_df['A_ACR_Pmp.SV'] * 10,
+    mode='lines',
+    name='Vibration Peak (x10)',
+    line=dict(color='#E76F51', width=1, dash='dot')
+))
 
 fig_hi.add_vline(x=current_row['Timestamp'], line_width=2, line_dash="dash", line_color="#FFD166")
 
 fig_hi.update_layout(
     template="plotly_dark",
-    height=280,
-    yaxis_title="Health Index (%)",
-    yaxis_range=[-5, 105],
-    margin=dict(l=10, r=10, t=20, b=10)
+    height=320,
+    yaxis_title="Sensor Values & Health (%)",
+    margin=dict(l=10, r=10, t=20, b=10),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
 )
 
 st.plotly_chart(fig_hi, use_container_width=True)
-
-###streamlit run 07_digital_twin_dashboard.py
