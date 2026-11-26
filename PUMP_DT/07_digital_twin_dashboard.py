@@ -81,11 +81,10 @@ st.markdown("""
         font-family: monospace;
         line-height: 1.6;
     }
-    .cad-frame {
+    div[data-testid="stVerticalBlockBorderWrapper"] {
         background-color: #111827;
-        border: 1px solid #1f2937;
-        border-radius: 8px;
-        padding: 12px;
+        border-color: #1f2937 !important;
+        border-radius: 8px !important;
         margin-top: 8px;
     }
 
@@ -181,10 +180,14 @@ with st.sidebar:
     st.markdown("### SYSTEM PARAMETERS")
     st.markdown("---")
 
+    def on_filter_change():
+        st.session_state.pump_playing = False
+
     selected_state = st.multiselect(
         "Operational State Filter",
         options=df['Operational_State'].unique(),
         default=df['Operational_State'].unique(),
+        on_change=on_filter_change,
         help="Filter recorded sensor logs by machine operating regime."
     )
 
@@ -214,9 +217,9 @@ with st.sidebar:
         st.session_state.pump_idx = max(0, st.session_state.pump_idx - 10)
         st.rerun()
 
-    # Play / Stop Toggle Button (Immediate Rerun to guarantee instant stop)
+    # Play / Stop Toggle Button
     btn_label = "Stop" if st.session_state.pump_playing else "Play"
-    if b2.button(btn_label, help="Start or immediately stop sequential playback of recorded pump timestamps."):
+    if b2.button(btn_label, help="Start or stop sequential playback of recorded pump timestamps."):
         st.session_state.pump_playing = not st.session_state.pump_playing
         if st.session_state.pump_playing and st.session_state.pump_idx >= max_idx:
             st.session_state.pump_idx = 0
@@ -417,7 +420,7 @@ with col_charts:
         legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="right", x=1),
         margin=dict(l=10, r=10, t=45, b=10)
     )
-    st.plotly_chart(fig_combined, use_container_width=True)
+    st.plotly_chart(fig_combined, width="stretch")
 
 with col_cad_maint:
     st.markdown("""
@@ -430,24 +433,23 @@ with col_cad_maint:
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="cad-frame">', unsafe_allow_html=True)
-    if is_anomaly or hi_status == 'CRITICAL':
-        img_upper = os.path.join(BASE_DIR, 'pump_critical.PNG')
-        img_lower = os.path.join(BASE_DIR, 'pump_critical.png')
-        img_path = img_upper if os.path.exists(img_upper) else img_lower
-        if os.path.exists(img_path):
-            st.image(img_path, caption="3D TWIN STATE: CRITICAL THERMAL / VIBRATION STRESS", use_container_width=True)
+    with st.container(border=True):
+        if is_anomaly or hi_status == 'CRITICAL':
+            img_upper = os.path.join(BASE_DIR, 'pump_critical.PNG')
+            img_lower = os.path.join(BASE_DIR, 'pump_critical.png')
+            img_path = img_upper if os.path.exists(img_upper) else img_lower
+            if os.path.exists(img_path):
+                st.image(img_path, caption="3D TWIN STATE: CRITICAL THERMAL / VIBRATION STRESS", width="stretch")
+            else:
+                st.error("3D RENDER MISSING: CRITICAL STATE ACTIVE")
         else:
-            st.error("3D RENDER MISSING: CRITICAL STATE ACTIVE")
-    else:
-        img_upper = os.path.join(BASE_DIR, 'pump_healthy.PNG')
-        img_lower = os.path.join(BASE_DIR, 'pump_healthy.png')
-        img_path = img_upper if os.path.exists(img_upper) else img_lower
-        if os.path.exists(img_path):
-            st.image(img_path, caption="3D TWIN STATE: NOMINAL OPERATIONAL BASELINE", use_container_width=True)
-        else:
-            st.success("3D RENDER MISSING: NOMINAL STATE ACTIVE")
-    st.markdown('</div>', unsafe_allow_html=True)
+            img_upper = os.path.join(BASE_DIR, 'pump_healthy.PNG')
+            img_lower = os.path.join(BASE_DIR, 'pump_healthy.png')
+            img_path = img_upper if os.path.exists(img_upper) else img_lower
+            if os.path.exists(img_path):
+                st.image(img_path, caption="3D TWIN STATE: NOMINAL OPERATIONAL BASELINE", width="stretch")
+            else:
+                st.success("3D RENDER MISSING: NOMINAL STATE ACTIVE")
 
     st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("""
@@ -491,14 +493,12 @@ with col_cad_maint:
         </div>
         """, unsafe_allow_html=True)
 
-# 8. Controlled Playback Loop (Stops immediately when Stop button is clicked)
+# 8. Controlled Playback Loop
 if st.session_state.pump_playing:
     if st.session_state.pump_idx < max_idx:
         time.sleep(sim_speed)
-        if st.session_state.pump_playing:
-            st.session_state.pump_idx += 1
-            st.rerun()
+        st.session_state.pump_idx += 1
+        st.rerun()
     else:
         st.session_state.pump_playing = False
         st.rerun()
-    
