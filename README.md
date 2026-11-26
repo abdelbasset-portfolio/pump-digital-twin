@@ -1,66 +1,66 @@
-# AeroPredict - Turbofan Engine RUL Prediction
+# HydroTwin: Industrial Centrifugal Pump Digital Twin & Anomaly Detection
 
-A predictive maintenance and remaining useful life (RUL) estimation dashboard for commercial turbofan engines. Built with PyTorch (LSTM) and Streamlit using the NASA C-MAPSS (`FD001`) dataset.
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://pump-digital-twin-abdelbasset.streamlit.app/)
 
-## Overview
+An end-to-end Digital Twin and condition monitoring system built with Python (`Scikit-Learn`), `Streamlit`, and `SolidWorks` to detect mechanical and hydraulic anomalies in an industrial centrifugal pump and synchronize live asset health with 3D CAD visual states.
 
-The goal of this project is to estimate how many flight cycles a turbofan engine has left before requiring maintenance. Using multivariate time-series sensor data (temperatures, pressures, rotor speeds, and bypass ratio), the model tracks engine degradation over time and visualizes operational risk in an interactive dashboard.
+**Live Application:** [https://pump-digital-twin-abdelbasset.streamlit.app/](https://pump-digital-twin-abdelbasset.streamlit.app/)
 
-Main features:
-- **Deep Learning Prognostics:** A 2-layer LSTM network trained on 50-cycle sliding windows, achieving an average RMSE of ~12–15 cycles on unseen engines.
-- **Piecewise Linear Degradation Target:** Caps maximum RUL at 125 cycles during training to reflect realistic mechanical wear (stable health in early cycles followed by linear degradation).
-- **Interactive Dashboard:** Dark-themed Streamlit interface featuring timeline playback (Play, Stop, Step), a cockpit RUL gauge (Nominal, Warning, Critical zones), and multi-sensor degradation trends.
-- **Automated Pipeline:** Includes `run_all.py` to run preprocessing, training, evaluation, and dashboard deployment in a single step.
+## Project Overview
 
-## Model & Data Pipeline
+Unplanned failures in rotating machinery—such as cavitation, bearing fatigue, and motor overheating—lead to costly operational downtime and equipment damage. HydroTwin analyzes multivariate time-series telemetry from industrial pump sensors (discharge pressure, housing vibration, and motor temperature) to evaluate real-time asset health and guide maintenance decisions.
 
-1. **Feature Selection:** Removes constant/zero-variance channels from the 21 raw sensors, retaining 14 informative physical sensors plus 3 operational settings (17 features total).
-2. **Sequence Framing:** Scales sensor readings with `MinMaxScaler` and structures them into overlapping 3D windows of shape `(samples, 50, 17)`.
-3. **LSTM Architecture:** 2 stacked LSTM layers (`hidden_dim=64`, `dropout=0.2`) followed by a fully connected regression head (`64 -> 32 -> 1` with ReLU) to output remaining cycles.
+## Core Capabilities
 
-## Project Structure
+- **Unsupervised Anomaly Detection:** Isolation Forest model trained on multi-sensor operating baselines to automatically flag abnormal hydraulic or mechanical behavior without requiring pre-labeled failure logs.
+- **Composite Pump Health Index (PHI):** Rule-based health scoring model (`0–100%`) that classifies operating conditions into Nominal (`HEALTHY`), Advisory (`WARNING`), and Critical (`CRITICAL`) regimes.
+- **Interactive Command Center (HydroTwin):** A dark-themed, industrial-grade Streamlit dashboard featuring:
+  - **Live Timeline Playback:** Play, pause, step backward (`-10 Pts`), or step forward (`+10 Pts`) through actual recorded SCADA/PLC sensor timestamps.
+  - **3D SolidWorks Visual Synchronization:** Automatically switches between nominal baseline and critical thermal/vibration stress 3D CAD renders based on live anomaly flags and health thresholds.
+  - **Multi-Sensor Degradation Telemetry:** Synchronized Plotly subplots (`shared_xaxes`) with physical sensor definitions, units, and instant hover tooltips.
+  - **Automated Maintenance Decision Support:** Dynamic diagnostic banners providing targeted engineering inspection checklists during critical fault events.
+
+## Repository Structure
 
 ```text
-Turbofan-Engine-RUL-Prediction/
-├── data/
-│   └── train_FD001.csv          # NASA C-MAPSS FD001 sensor dataset
-├── models/
-│   ├── lstm_model.pth           # Pre-trained PyTorch LSTM weights
-│   └── scaler.pkl               # Fitted MinMaxScaler
-├── 1_data_loader_eda.py         # Data loading and RUL target calculation
-├── 2_data_preprocessing.py      # Feature selection, scaling, and 3D windowing
-├── 3_model_training.py          # PyTorch LSTM model and training loop
-├── 4_evaluation.py              # Performance metrics (RMSE, MAE, R²)
-├── 5_dashboard_app.py           # Main Streamlit & Plotly dashboard
-├── run_all.py                   # End-to-end pipeline script
-├── requirements.txt
-└── README.md
+pump-digital-twin/
+├── PUMP_DT/
+│   ├── 07_digital_twin_dashboard.py   # Interactive HydroTwin Streamlit & Plotly web application
+│   ├── pump_A_ml_anomalies.csv        # Processed telemetry dataset with PHI and ML anomaly labels
+│   ├── pump_healthy.PNG               # SolidWorks 3D CAD render (Nominal operating state)
+│   └── pump_critical.PNG              # SolidWorks 3D CAD render (Critical stress state)
+├── requirements.txt                   # Lightweight Python dependencies for cloud deployment
+└── README.md                          # Project documentation
 ```
 
-## Running Locally
+## Model Architecture & Methodology
 
-1. Clone the repository:
+1. **Telemetry Ingestion & Feature Engineering:** Processes time-series logs for discharge pressure (`A_Pres.PV`), RMS pump housing vibration (`A_ACR_Pmp.SV`), and drive motor temperature (`A_Temp.PV`), filtering operational states and aligning timestamps.
+2. **Health Scoring (PHI):** Evaluates sensor deviations against nominal operating envelopes to compute a continuous `0–100%` health metric alongside categorical status thresholds.
+3. **Anomaly Detection (`Isolation Forest`):**
+   - **Input Features:** Multivariate sensor vector combining pressure, vibration, and temperature readings.
+   - **Detection Mechanism:** Isolates anomalous operating points via random recursive partitioning, outputting binary anomaly flags (`Is_Anomaly`) synchronized with visual alerts.
+4. **3D CAD State Mapping:** Links real-time diagnostic outputs (`Is_Anomaly` and `Health_Status`) directly to pre-rendered SolidWorks assemblies for immediate visual fault localization.
+
+## Quickstart & Local Execution
+
+1. **Clone the Repository**
    ```bash
-   git clone https://github.com/abdelbasset-portfolio/Turbofan-Engine-RUL-Prediction.git
-   cd Turbofan-Engine-RUL-Prediction
+   git clone https://github.com/abdelbasset-portfolio/pump-digital-twin.git
+   cd pump-digital-twin
    ```
 
-2. Install dependencies:
+2. **Install Dependencies**
    ```bash
    pip install -r requirements.txt
    ```
 
-3. Launch the dashboard (using pre-trained weights in `models/`):
+3. **Launch the Interactive Dashboard**
    ```bash
-   streamlit run 5_dashboard_app.py
+   streamlit run PUMP_DT/07_digital_twin_dashboard.py
    ```
 
-4. *(Optional)* Re-run the full training and evaluation pipeline from scratch:
-   ```bash
-   python run_all.py
-   ```
+## System & Telemetry Reference
 
-## Dataset Reference
-
-- **Source:** NASA Turbofan Jet Engine Simulation Data (`C-MAPSS FD001`), NASA Ames Prognostics Data Repository.
-- **Scope:** 100 independent engine units run from healthy initial operation until failure under sea-level conditions.
+- **Monitored Asset:** Industrial Centrifugal Pump (`PUMP-A`) across multi-regime operating states.
+- **Sensor Channels:** Discharge Pressure (`bar`), Mechanical Housing Vibration (`m/s²`), and Drive Motor Temperature (`°C`).
