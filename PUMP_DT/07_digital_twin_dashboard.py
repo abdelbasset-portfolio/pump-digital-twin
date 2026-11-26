@@ -30,6 +30,10 @@ st.markdown("""
     .stMetric:hover {
         border-color: #0284c7;
     }
+    div[data-testid="stMetricValue"] {
+        font-size: 21px !important;
+        white-space: nowrap !important;
+    }
     .header-container {
         background-color: #111827;
         padding: 24px 28px;
@@ -214,7 +218,6 @@ with st.sidebar:
     btn_label = "Stop" if st.session_state.pump_playing else "Play"
     if b2.button(btn_label, help="Start or immediately stop sequential playback of recorded pump timestamps."):
         st.session_state.pump_playing = not st.session_state.pump_playing
-        # If user hits Play while already at the very end, restart from beginning (index 0)
         if st.session_state.pump_playing and st.session_state.pump_idx >= max_idx:
             st.session_state.pump_idx = 0
         st.rerun()
@@ -316,7 +319,7 @@ else:
 
 kpi5.metric(
     "ML Anomaly Status",
-    "ANOMALY DETECTED" if is_anomaly else "NOMINAL",
+    "ANOMALY" if is_anomaly else "NOMINAL",
     delta="ALERT" if is_anomaly else "STABLE",
     delta_color="inverse" if is_anomaly else "normal",
     help="Unsupervised ML anomaly detector output flagging abnormal multi-sensor patterns."
@@ -492,10 +495,10 @@ with col_cad_maint:
 if st.session_state.pump_playing:
     if st.session_state.pump_idx < max_idx:
         time.sleep(sim_speed)
-        # Re-check flag right after sleep before advancing
         if st.session_state.pump_playing:
             st.session_state.pump_idx += 1
             st.rerun()
     else:
         st.session_state.pump_playing = False
         st.rerun()
+    
